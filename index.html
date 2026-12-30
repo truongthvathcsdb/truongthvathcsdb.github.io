@@ -8,6 +8,7 @@
 <title>Bác sĩ lá cà phê</title>
 <style>
 *{box-sizing:border-box}
+[hidden]{display:none !important}
 body{margin:0;background:#f6f3ec;color:#222;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 .w{max-width:540px;margin:0 auto;padding:14px 14px 28px}
 h1{font-size:22px;margin:4px 0 2px;color:#244e21}
@@ -20,10 +21,18 @@ h3{font-size:15px;margin:14px 0 6px;color:#244e21}
 .s{padding:8px 10px;margin-top:6px;font-size:14px;font-weight:600;border-width:1.5px;border-radius:8px}
 .f{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 label.lbl{display:block;color:#555;font-size:13px;font-weight:600;margin-top:10px}
-select,input[type=text],textarea{width:100%;padding:10px;font-family:inherit;font-size:15px;margin-top:4px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#222}
+select,input[type=text],input[type=password],textarea{width:100%;padding:10px;font-family:inherit;font-size:15px;margin-top:4px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#222}
 textarea{resize:vertical;min-height:62px}
 .m{color:#666;font-size:13.5px}
 .g{color:#256f2a}.y{color:#a85f00}.r{color:#b3261e}
+.auth-card{margin-top:34px;padding:18px 16px}
+.auth-card h1{margin-bottom:6px}
+.pw-row{display:flex;gap:8px;align-items:stretch;margin-top:4px}
+.pw-row input{flex:1;margin-top:0;font-size:16px}
+.pw-eye{padding:0 12px;border:1px solid #ccc;border-radius:8px;background:#faf8f3;color:#244e21;font-family:inherit;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.auth-msg{font-size:13.5px;margin-top:8px;min-height:18px}
+.hd-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lock-btn{padding:6px 10px;border:1px solid #c6c1b4;border-radius:8px;background:#fff;color:#444;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
 .slot{border:1px dashed #c6c1b4;border-radius:10px;padding:10px;margin-top:8px;background:#faf8f3}
 .slot.has{border-style:solid;border-color:#7ea878;background:#f4faf3}
 .slot-hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
@@ -60,7 +69,27 @@ details.hi summary{font-weight:600;cursor:pointer;font-size:14.5px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .txt{margin:4px 0}
 </style></head><body><div class="w">
-<h1>🌿 Bác sĩ lá cà phê</h1>
+
+<div id="auth-gate" class="c auth-card">
+  <h1>🌿 Bác sĩ lá cà phê</h1>
+  <div class="m">Vui lòng nhập mật khẩu để truy cập hệ thống chẩn đoán bệnh lá cà phê.</div>
+  <form id="auth-form">
+    <label class="lbl" for="auth-pass">Mật khẩu truy cập</label>
+    <div class="pw-row">
+      <input type="password" id="auth-pass" placeholder="Nhập mật khẩu..." autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <button type="button" class="pw-eye" id="auth-toggle">Hiện</button>
+    </div>
+    <button type="submit" class="b p" id="auth-btn">🔓 Vào trang</button>
+    <div class="auth-msg r" id="auth-msg"></div>
+  </form>
+  <div class="m" style="font-size:12.5px;margin-top:10px;text-align:center">Cần kết nối mạng khi mở khóa lần đầu trong phiên trình duyệt.</div>
+</div>
+
+<div id="main-app" hidden>
+<div class="hd-row">
+  <h1>🌿 Bác sĩ lá cà phê</h1>
+  <button type="button" class="lock-btn" id="lock-btn">🔒 Khóa lại</button>
+</div>
 <div class="m">Chụp tối đa 3 ảnh lá để chẩn đoán bệnh, sâu hại, thiếu dinh dưỡng và gợi ý cách xử lý.</div>
 
 <div class="c">
@@ -104,8 +133,11 @@ details.hi summary{font-weight:600;cursor:pointer;font-size:14.5px}
 <div class="m" style="text-align:center;margin:16px 0">Kết quả AI chỉ mang tính tham khảo. Bệnh nặng, lan rộng hoặc không chắc chắn hãy hỏi cán bộ khuyến nông / bảo vệ thực vật. Khi dùng thuốc chỉ dùng sản phẩm được phép tại Việt Nam, đọc kỹ nhãn và tuân thủ thời gian cách ly.</div>
 </div>
 
+</div>
+
 <script>
 var API = 'https://coffee-ai.atrieutran05.workers.dev';
+var PASS_KEY = 'site_pass';
 var MAX_PER_SHOT_B64 = 700000;
 var SLOTS = [
   { id: 'top', label: '1. Mặt trên lá', hint: 'Nên chụp đầu tiên' },
@@ -115,7 +147,7 @@ var SLOTS = [
 
 var $ = function(i) { return document.getElementById(i); };
 var shots = { top: null, under: null, plant: null };
-var busy = false, M = null, L = null;
+var busy = false, authBusy = false, currentPass = '', M = null, L = null;
 
 function ls(k, v) {
   try {
@@ -124,6 +156,136 @@ function ls(k, v) {
     return true;
   } catch (e) { return null; }
 }
+function ss(k, v) {
+  try {
+    if (v === undefined) return sessionStorage.getItem(k);
+    sessionStorage.setItem(k, v);
+    return true;
+  } catch (e) { return null; }
+}
+function ssDel(k) {
+  try { sessionStorage.removeItem(k); } catch (e) {}
+}
+
+function showApp() {
+  $('auth-gate').hidden = true;
+  $('main-app').hidden = false;
+  $('auth-msg').textContent = '';
+}
+function showGate(msg) {
+  $('main-app').hidden = true;
+  $('auth-gate').hidden = false;
+  $('auth-msg').textContent = msg || '';
+  setTimeout(function() {
+    try { $('auth-pass').focus(); } catch (e) {}
+  }, 30);
+}
+
+$('auth-toggle').onclick = function() {
+  var inp = $('auth-pass');
+  var show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  $('auth-toggle').textContent = show ? 'Ẩn' : 'Hiện';
+};
+
+$('lock-btn').onclick = function() {
+  if (busy) return;
+  currentPass = '';
+  ssDel(PASS_KEY);
+  $('out').innerHTML = '';
+  $('auth-pass').value = '';
+  $('auth-pass').type = 'password';
+  $('auth-toggle').textContent = 'Hiện';
+  showGate('');
+};
+
+$('auth-form').onsubmit = function(e) {
+  e.preventDefault();
+  if (authBusy) return;
+  var pw = ($('auth-pass').value || '').trim();
+  if (!pw) {
+    $('auth-msg').textContent = 'Vui lòng nhập mật khẩu.';
+    $('auth-pass').focus();
+    return;
+  }
+  if (/[^\x20-\x7E]/.test(pw)) {
+    $('auth-msg').textContent = 'Mật khẩu chỉ hỗ trợ chữ không dấu, số và ký hiệu.';
+    return;
+  }
+
+  authBusy = true;
+  $('auth-btn').disabled = true;
+  $('auth-btn').textContent = '⏳ Đang kiểm tra...';
+  $('auth-msg').textContent = '';
+
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  var done = false;
+  var timer = setTimeout(function() {
+    if (done) return;
+    done = true;
+    if (ctrl) { try { ctrl.abort(); } catch (err) {} }
+    authBusy = false;
+    $('auth-btn').disabled = false;
+    $('auth-btn').textContent = '🔓 Vào trang';
+    $('auth-msg').textContent = 'Hết thời gian chờ phản hồi từ máy chủ.';
+  }, 15000);
+
+  var opts = {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Access-Password': pw,
+      'X-Auth-Check': '1'
+    },
+    body: '{}'
+  };
+  if (ctrl) opts.signal = ctrl.signal;
+
+  fetch(API, opts).then(function(r) {
+    return r.text().then(function(txt) {
+      var j = null;
+      try { j = JSON.parse(txt); } catch (err) {}
+      return { ok: r.ok, status: r.status, body: j };
+    });
+  }).then(function(res) {
+    if (done) return;
+    done = true; clearTimeout(timer);
+    authBusy = false;
+    $('auth-btn').disabled = false;
+    $('auth-btn').textContent = '🔓 Vào trang';
+
+    if (res.ok && res.body && res.body.ok) {
+      currentPass = pw;
+      ss(PASS_KEY, pw);
+      $('auth-pass').value = '';
+      $('auth-pass').type = 'password';
+      $('auth-toggle').textContent = 'Hiện';
+      showApp();
+      return;
+    }
+
+    var msg;
+    if (res.status === 401) {
+      msg = (res.body && res.body.error) ? res.body.error : 'Sai mật khẩu truy cập. Vui lòng thử lại.';
+    } else if (res.status === 403) {
+      msg = 'Địa chỉ web này chưa được phép truy cập máy chủ (kiểm tra mảng ALLOWED trên Cloudflare).';
+    } else {
+      msg = (res.body && res.body.error) ? res.body.error : ('Lỗi máy chủ (' + res.status + ').');
+    }
+    $('auth-msg').textContent = msg;
+    try { $('auth-pass').focus(); $('auth-pass').select(); } catch (err) {}
+  }).catch(function(err) {
+    if (done) return;
+    done = true; clearTimeout(timer);
+    authBusy = false;
+    $('auth-btn').disabled = false;
+    $('auth-btn').textContent = '🔓 Vào trang';
+    $('auth-msg').textContent = (err && err.name === 'AbortError')
+      ? 'Hết thời gian chờ phản hồi từ máy chủ.'
+      : 'Không kết nối được máy chủ xác thực. Hãy kiểm tra mạng hoặc cấu hình CORS.';
+  });
+};
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -334,7 +496,10 @@ function callAI(payload, ok, err) {
 
   var opts = {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Access-Password': currentPass
+    },
     body: JSON.stringify(payload)
   };
   if (ctrl) opts.signal = ctrl.signal;
@@ -545,6 +710,11 @@ function run() {
     runLocal(primaryShot, '');
     return;
   }
+  if (!currentPass) {
+    busy = false; refreshButtons();
+    showGate('Phiên đăng nhập đã hết hạn. Vui lòng nhập lại mật khẩu.');
+    return;
+  }
 
   $('out').innerHTML = '<div class="c"><span class="spin"></span>Đang gửi ' + selected.length + ' ảnh lên AI chuyên sâu để chẩn đoán… (thường mất 5–20 giây)</div>';
   var payload = {
@@ -564,7 +734,14 @@ function run() {
       save(d, 'ai', primaryShot.th);
       busy = false; refreshButtons();
     },
-    function(errMsg) {
+    function(errMsg, status) {
+      if (status === 401) {
+        currentPass = '';
+        ssDel(PASS_KEY);
+        busy = false; refreshButtons();
+        showGate('Mật khẩu không hợp lệ hoặc đã thay đổi. Vui lòng nhập lại.');
+        return;
+      }
       runLocal(primaryShot, 'Không gọi được AI chuyên sâu (' + errMsg + '). Đang tự chuyển sang AI dự phòng trên máy (5 bệnh cơ bản).');
     }
   );
@@ -674,4 +851,11 @@ $('hist').onclick = function(e) {
 initSlots();
 updateModeUI();
 drawHist();
+var savedPass = ss(PASS_KEY);
+if (savedPass) {
+  currentPass = savedPass;
+  showApp();
+} else {
+  showGate('');
+}
 </script></body></html>
